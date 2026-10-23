@@ -1,0 +1,10 @@
+# dsh-sidebar-tidy bundle patch：往宿主 composition 插入插件行。
+#
+# 纯客户端插件：宿主半体（src/index.js）是零逻辑薄壳，存在的意义只是让
+# composition 里有这一行，web 外壳按包名（= client bundle 注册 id）关联
+# 加载 client/bundle.js。它必须落在宿主 composition（本 insert），
+# 绝不能进 agent preset。
+
+- insert:
+    - id: dsh-sidebar-tidy
+      name: '@weibaohui/dsh-sidebar-tidy'

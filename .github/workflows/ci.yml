@@ -1,0 +1,32 @@
+name: CI
+
+# 每次 push / PR：装依赖 → 重建 client bundle → 语法检查 → 离线测试 → 断言 bundle 已同步提交。
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:client
+      - run: npm run check
+      - run: npm test
+      - name: Bundle must be in sync with sources
+        run: |
+          if ! git diff --quiet -- client/bundle.js; then
+            echo "::error::client/bundle.js 与 client/*.js 不同步——本地先 npm run build:client 再提交"
+            git --no-pager diff --stat -- client/bundle.js
+            exit 1
+          fi
+          echo "bundle in sync ✓"

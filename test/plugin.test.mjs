@@ -74,3 +74,10 @@ test('零字面选择器：不依赖宿主 CSS 哈希类、家族 data 属性或
   assert.ok(!bundle.includes('New Session'), '不得写死英文锚点文案')
   assert.ok(bundle.includes("bind('sidebar')") || bundle.includes('makeSidebarLocale'), '锚点必须走 sidebar 词典动态取词')
 })
+
+test('bundle 已同步 0.3 嵌套侧栏结构修复（列表外壳/底部浮层保护）', () => {
+  const bundle = readFileSync(join(root, 'client/bundle.js'), 'utf8')
+  assert.ok(bundle.includes('findEntryRow'), '单子链入口判定必须进 bundle')
+  assert.ok(bundle.includes('el.contains(list)'), '含面板列表的外壳容器必须跳过')
+  assert.ok(bundle.includes('el.contains(footBlock)'), '底部区块必须跳过')
+})

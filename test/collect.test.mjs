@@ -15,6 +15,11 @@ class FakeEl {
     for (const [k, v] of Object.entries(attrs)) this._attrs[k] = String(v)
     this.children = []
     this.parentElement = null
+    this.dataset = {}
+    this.style = {
+      display: '',
+      removeProperty(name) { delete this[name] },
+    }
     for (const child of children) this.appendChild(child)
   }
 
@@ -73,7 +78,7 @@ function makeMatcher(selector) {
 
 globalThis.HTMLElement = FakeEl
 const Client = require('../client/index.js')
-const { collect, findEntryRow } = Client.__internals
+const { collect, findEntryRow, applyHiddenPlan } = Client.__internals
 
 const el = (tag, attrs, children) => new FakeEl(tag, attrs, children)
 const btn = (label) => el('button', { 'aria-label': label, title: label })
@@ -176,4 +181,64 @@ test('findEntryRow：单子链透传到可点击行才算入口，多子浮层�
     el('div', {}, [btn('随机'), btn('上一个'), btn('下一个')]),
   ])
   assert.equal(findEntryRow(floating), null, '浮层多按钮组件不当作入口')
+})
+
+test('底部递归：多子浮层（关闭按钮 + 内容面板）内部控件不被收集', () => {
+  const { root, anchor, footerActions } = shape030()
+  const slot = footerActions.children[0]
+  const emptyItem = el('div', { 'data-slot-item': '' })
+  const closeButton = btn('关闭黑板')
+  const contentPanel = el('div', { class: 'panel' })
+  const overlayItem = el('div', { 'data-slot-item': '' }, [
+    el('div', { class: 'widget-root' }, [closeButton, contentPanel]),
+  ])
+  slot.appendChild(emptyItem)
+  slot.appendChild(overlayItem)
+  const c = collect(root, anchor, null)
+  assert.deepEqual(c.footItems, [], '浮层内部关闭按钮不进入 footItems')
+
+  const directOverlay = el('div', { class: 'widget-root' }, [btn('关闭'), el('div', { class: 'panel' })])
+  slot.appendChild(directOverlay)
+  const c2 = collect(root, anchor, null)
+  assert.deepEqual(c2.footItems, [], '直接挂在槽位层的浮层同样不被下探')
+})
+
+test('隐藏回收：单项收起整个槽位 → 追加第二项恢复槽位 → 关闭收纳恢复全部', () => {
+  const anchor = btn('新建会话')
+  const itemA = el('div', { 'data-slot-item': '' }, [btn('更新 A')])
+  const slot = el('div', { 'data-slot': 'sidebar.footer.action' }, [itemA])
+  const footArea = el('div', {}, [
+    el('div', {}, [slot]),
+    el('div', {}, [el('div', {}, [btn('设置')])]),
+  ])
+  const root = el('div', {}, [
+    el('div', {}, [btn('新建会话')]),
+    el('div', {}, [anchor]),
+    el('nav', {}, [btn('任务')]),
+    footArea,
+  ])
+  const plan1 = collect(root, anchor, null).footItems.map((e) => ({ el: e.el, hide: true }))
+  assert.equal(plan1.length, 1)
+  assert.equal(plan1[0].el, slot, '单入口时收起的整个槽位')
+  let hidden = applyHiddenPlan(plan1, null, false, new Set())
+  assert.equal(slot.dataset.tidyHidden, '1')
+  assert.equal(slot.style.display, 'none')
+
+  const itemB = el('div', { 'data-slot-item': '' }, [btn('更新 B')])
+  slot.appendChild(itemB)
+  const plan2 = collect(root, anchor, null).footItems.map((e) => ({ el: e.el, hide: true }))
+  assert.deepEqual(plan2.map((e) => e.el), [itemA, itemB])
+  hidden = applyHiddenPlan(plan2, null, false, hidden)
+  assert.equal(slot.dataset.tidyHidden, undefined, '槽位旧隐藏被恢复')
+  assert.notEqual(slot.style.display, 'none')
+  assert.equal(itemA.dataset.tidyHidden, '1')
+  assert.equal(itemB.dataset.tidyHidden, '1')
+
+  const planOff = plan2.map((e) => ({ ...e, hide: false }))
+  hidden = applyHiddenPlan(planOff, null, false, hidden)
+  assert.equal(hidden.size, 0)
+  assert.equal(itemA.dataset.tidyHidden, undefined)
+  assert.equal(itemB.dataset.tidyHidden, undefined)
+  assert.notEqual(itemA.style.display, 'none')
+  assert.notEqual(itemB.style.display, 'none')
 })

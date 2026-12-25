@@ -210,6 +210,19 @@ function findEntryRow(el, maxDepth = 4) {
 }
 
 /**
+ * 递归下探判定：只进入「槽位列表」形态的容器（多个子项，且子项不是直接可点击行），
+ * 或「直接子项全是可点击行」的行列表；含直接按钮与内容面板的混合多子结构是浮层组件，
+ * 单子链包裹层是插件根节点，均到此为止，避免把浮层内部控件误当底部入口。
+ */
+function canDescend(el) {
+  const kids = Array.from(el.children || []).filter((c) => c instanceof HTMLElement)
+  if (kids.length === 0) return false
+  const directRows = kids.filter((k) => isClickableRow(k))
+  if (directRows.length > 0) return directRows.length === kids.length
+  return kids.length > 1
+}
+
+/**
  * 收集三类条目。只读，不改 DOM。
  * 家族行 = 锚点之后、面板列表之前的可点击根子元素（含「容器内是按钮」的包裹型
  * 注入——整块收起、点击透传内部按钮），不依赖任何插件的 data 属性。
@@ -252,8 +265,8 @@ function collect(root, anchor, btn) {
         if (!(item instanceof HTMLElement) || item.hasAttribute(ENTRY_ATTR)) continue
         const row = findEntryRow(item)
         if (row) { footItems.push({ el: item, clickEl: row }); continue }
-        // 槽位/插件包裹层不是入口本身，向内找；浮层组件多子结构不会被误判。
-        if (depth < 3 && item.children.length > 0) walk(item, depth + 1)
+        // 只有槽位列表形态的容器才继续下探；浮层与单子链插件根不进入。
+        if (depth < 4 && canDescend(item)) walk(item, depth + 1)
       }
     }
     for (const c of collapsible) {
@@ -276,6 +289,23 @@ function setHidden(el, hidden) {
     delete el.dataset.tidyHidden
     el.style.removeProperty('display')
   }
+}
+
+/** 应用本轮隐藏方案，并恢复上一轮被隐藏、本轮已不在方案里的节点。 */
+function applyHiddenPlan(plan, list, hideList, previous) {
+  const next = new Set()
+  for (const e of plan) {
+    setHidden(e.el, e.hide)
+    if (e.hide) next.add(e.el)
+  }
+  if (list) {
+    setHidden(list, hideList)
+    if (hideList) next.add(list)
+  }
+  for (const el of previous) {
+    if (!next.has(el)) setHidden(el, false)
+  }
+  return next
 }
 
 function isActive(el) {
@@ -315,6 +345,7 @@ function createApp(t, sb) {
   let styleEl = null
   let scanTimer = 0
   let rootMo = null
+  let hiddenNodes = new Set()
   const offDoc = []
 
   function loadPrefs() {
@@ -380,7 +411,11 @@ function createApp(t, sb) {
         const found = discover(sb)
         if (found) { root = found.root; anchor = found.anchor }
       }
-      if (!root || !anchor) { if (pop) closePop(); return }
+      if (!root || !anchor) {
+        if (pop) closePop()
+        hiddenNodes = applyHiddenPlan([], null, false, hiddenNodes)
+        return
+      }
       ensureStyle()
       placeBtn(root, anchor)
       if (rootMo) { try { rootMo.disconnect() } catch {} rootMo.observe(root, { childList: true }) }
@@ -401,11 +436,11 @@ function createApp(t, sb) {
       let hiddenCount = 0
       const hiddenByKind = { panel: 0, family: 0, footer: 0 }
       for (const e of plan) {
-        setHidden(e.el, e.hide)
         if (e.hide) { hiddenCount++; hiddenByKind[e.kind]++ }
       }
       // 行全收后容器别留空壳
-      setHidden(c.list, c.panelRows.length > 0 && hiddenByKind.panel === c.panelRows.length)
+      const hideList = !!(c.list && c.panelRows.length > 0 && hiddenByKind.panel === c.panelRows.length)
+      hiddenNodes = applyHiddenPlan(plan, c.list, hideList, hiddenNodes)
       if (btn) {
         btn.style.display = store.prefs.enabled && hiddenCount > 0 ? '' : 'none'
         const badge = btn.querySelector('.dsh-tidy-badge')
@@ -557,6 +592,7 @@ function createApp(t, sb) {
         el.style.removeProperty('display')
       })
     } catch {}
+    hiddenNodes.clear()
     try { btn && btn.remove() } catch {}
     try { styleEl && styleEl.remove() } catch {}
     btn = null
@@ -635,7 +671,7 @@ let activeTeardown = null
 module.exports = {
   name: CLIENT_NAME,
   inject: ['slots', 'locale'],
-  __internals: { collect, findEntryRow },
+  __internals: { collect, findEntryRow, applyHiddenPlan },
 
   apply(ctx) {
     const slots = ctx.get('slots')

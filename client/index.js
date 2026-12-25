@@ -13,6 +13,10 @@
  *    panels.label 等键随宿主语言动态取词）；'slots'/'locale' 服务名；'settings.section' 槽位。
  * 2. 结构事实：会话新建按钮存在（锚点）；面板列表 = 「直接子全是按钮」的容器；
  *    底部区块 = 根最后一个直接子元素（宿主渲染顺序 footer → settings）。
+ *    dsh 0.3 起面板列表可能包在滚动容器里（scrollRegion > scrollArea > nav），
+ *    底部区块内也有 actions > slot > item 多层包裹：含列表的容器是外壳、
+ *    不是入口行；底部只收「透传后是单个可点击行」的条目，浮层组件（如高考黑板）
+ *    绝不整块收起。
  * 锚点、根、面板列表、底部区全部动态推导：锚点 aria-label 经 sidebar 词典取词，
  * 根从锚点向上爬到「直接持有列表容器」的祖先，rail 态按根的几何宽度判定。
  * 找不到锚点/结构 → 插件静默待机（interval 续扫），绝不猜选择器。
@@ -193,6 +197,18 @@ function isClickableRow(el) {
   return el.tagName === 'BUTTON' || el.getAttribute('role') === 'button'
 }
 
+/** 入口行判定：元素本身或经单子链（≤4 层）透传后命中的可点击行；否则不是入口。 */
+function findEntryRow(el, maxDepth = 4) {
+  let node = el
+  for (let i = 0; i < maxDepth && node; i++) {
+    if (isClickableRow(node)) return node
+    const kids = Array.from(node.children || []).filter((c) => c instanceof HTMLElement)
+    if (kids.length !== 1) return null
+    node = kids[0]
+  }
+  return node && isClickableRow(node) ? node : null
+}
+
 /**
  * 收集三类条目。只读，不改 DOM。
  * 家族行 = 锚点之后、面板列表之前的可点击根子元素（含「容器内是按钮」的包裹型
@@ -202,6 +218,7 @@ function isClickableRow(el) {
  */
 function collect(root, anchor, btn) {
   const list = findPanelList(root)
+  const footBlock = root.lastElementChild
   const family = []
   if (anchor) {
     let past = false
@@ -210,7 +227,10 @@ function collect(root, anchor, btn) {
         if (el === anchor || el.contains(anchor)) past = true
         continue
       }
-      if (list && el === list) break
+      // 含面板列表的容器（0.3 的 scrollRegion 等）是列表外壳而非入口行：
+      // 遇到即停，否则会把整条面板列表/底部区当家族行整块收起。
+      if (list && (el === list || el.contains(list))) break
+      if (footBlock && (el === footBlock || el.contains(footBlock))) break
       if (el === btn || el.hasAttribute(ENTRY_ATTR)) continue
       if (isClickableRow(el)) family.push({ el, clickEl: el })
       else {
@@ -224,18 +244,22 @@ function collect(root, anchor, btn) {
     .map((el) => ({ el, clickEl: el }))
   let footItems = []
   let footTitle = null
-  const footBlock = root.lastElementChild
   if (footBlock && footBlock !== list && !footBlock.contains(anchor) && !footBlock.contains(list)) {
     const containers = Array.from(footBlock.children).filter((c) => c instanceof HTMLElement)
     const collapsible = containers.length >= 2 ? containers.slice(0, -1) : []
+    const walk = (parent, depth) => {
+      for (const item of parent.children) {
+        if (!(item instanceof HTMLElement) || item.hasAttribute(ENTRY_ATTR)) continue
+        const row = findEntryRow(item)
+        if (row) { footItems.push({ el: item, clickEl: row }); continue }
+        // 槽位/插件包裹层不是入口本身，向内找；浮层组件多子结构不会被误判。
+        if (depth < 3 && item.children.length > 0) walk(item, depth + 1)
+      }
+    }
     for (const c of collapsible) {
       if (c.hasAttribute(ENTRY_ATTR)) continue
       if (!footTitle) footTitle = c.getAttribute('aria-label')
-      for (const item of c.children) {
-        if (item instanceof HTMLElement && !item.hasAttribute(ENTRY_ATTR)) {
-          footItems.push({ el: item, clickEl: item.querySelector('button') || item })
-        }
-      }
+      walk(c, 0)
     }
   }
   return { anchor, list, family, panelRows, footItems, footTitle }
@@ -611,6 +635,7 @@ let activeTeardown = null
 module.exports = {
   name: CLIENT_NAME,
   inject: ['slots', 'locale'],
+  __internals: { collect, findEntryRow },
 
   apply(ctx) {
     const slots = ctx.get('slots')

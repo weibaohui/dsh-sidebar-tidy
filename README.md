@@ -1,7 +1,7 @@
 # @weibaohui/dsh-sidebar-tidy
 
 [![DSH plugin](https://img.shields.io/badge/dsh-plugin-green)](https://github.com/topics/dsh-plugin)
-[![npm version](https://img.shields.io/npm/v/@weibaohui/dsh-sidebar-tidy)](https://www.npmjs.com/package/@weibaohui/dsh-sidebar-tidy)
+[![GitHub Release](https://img.shields.io/badge/GitHub-v0.1.1-green)](https://github.com/weibaohui/dsh-sidebar-tidy/releases/tag/v0.1.1)
 
 **dsh 侧栏收纳**：插件装多了，「新会话」下面被各插件塞满了入口行。本插件把这些入口（全局面板行、插件注入的家族行、底部入口）统统收进一个菜单按钮，点开二级菜单原样触发；想常驻的加白名单即可。
 
@@ -19,9 +19,7 @@
 
 ## 安装
 
-```bash
-dsh plugin --profile web add @weibaohui/dsh-sidebar-tidy -w
-```
+0.1.1 按 owner 决定跳过 npm 发布；npm 上的 latest 仍为旧的 0.1.0，不含 DSH 0.3.0-rc.4 兼容修复。请从 [GitHub Release v0.1.1](https://github.com/weibaohui/dsh-sidebar-tidy/releases/tag/v0.1.1) 获取插件源码并在 DSH profile 中加载。
 
 ## 兼容性
 
@@ -33,8 +31,10 @@ dsh plugin --profile web add @weibaohui/dsh-sidebar-tidy -w
 
 | 插件版本 | 适配 dsh 版本 | 备注 |
 |---------|--------------|------|
-| 0.1.1 | 0.3.0-rc.4 | 修复 0.3 嵌套侧栏结构下把面板列表外壳/底部区误判为入口导致整块隐藏；0.3.0-rc.4 真机实测通过 |
-| 0.1.0 | >=0.1.7-rc.2（<0.3.0-rc.4） | 初版：侧栏收纳；0.3.0-rc.4 的嵌套侧栏结构会误收面板列表/底部区，请升级到 0.1.1 |
+| 0.1.1 | 0.3.0-rc.4 | 修复 0.3 嵌套侧栏结构下把面板列表外壳/底部区误判为入口导致整块隐藏；0.3.0-rc.4 真机实测通过；按 owner 决定跳过 npm 发布 |
+| 0.1.0 | >=0.1.7-rc.2（<0.3.0-rc.4） | 初版：侧栏收纳；0.3.0-rc.4 的嵌套侧栏结构会误收面板列表/底部区，需使用 0.1.1（按 owner 决定跳过 npm 发布） |
+
+> **分发状态**：0.1.1 按 owner 决定跳过 npm 发布；npm latest 停留在 0.1.0。
 
 ## 工作原理（零字面选择器）
 
